@@ -32,5 +32,6 @@ public class WindowDefinition {
 
     @Builder.Default
     private List<FieldDefinition> fields = new ArrayList<>();
+    @Builder.Default
     private List<TabDefinition> tabs = new ArrayList<>();
 }

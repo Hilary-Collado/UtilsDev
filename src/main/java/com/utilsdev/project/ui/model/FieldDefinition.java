@@ -16,5 +16,6 @@ public class FieldDefinition {
     private String label;
     private boolean required;
     private boolean showInGrid;
+
     private String tabName;
 }

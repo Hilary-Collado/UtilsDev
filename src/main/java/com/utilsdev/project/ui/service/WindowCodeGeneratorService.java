@@ -306,7 +306,6 @@ public class WindowCodeGeneratorService {
 
         StringBuilder fieldDeclarations = new StringBuilder();
         StringBuilder fieldInit = new StringBuilder();
-        StringBuilder layoutAdd = new StringBuilder();
         StringBuilder binderLines = new StringBuilder();
         StringBuilder readonlyLines = new StringBuilder();
 
@@ -334,8 +333,6 @@ public class WindowCodeGeneratorService {
                 fieldInit.append("        ").append(javaName).append(".setRequiredIndicatorVisible(true);\n");
             }
 
-            layoutAdd.append("        date.add(horizontalLayout(").append(javaName).append("));\n");
-
             if (field.isRequired()) {
                 binderLines.append("        binder.forField(").append(javaName)
                         .append(").asRequired(setDataRequired(").append(javaName).append(".getLabel()))")
@@ -350,6 +347,10 @@ public class WindowCodeGeneratorService {
             readonlyLines.append("            ").append(javaName).append(".setReadOnly(edit);\n");
         }
 
+        String branchOfficeLine = d.isIncludeBranchOffice()
+                ? "        item.setBranch_office(SessionManager.getInstance().getBranchOffice());\n"
+                : "";
+
         String genericObjectDefaults = d.isExtendsGenericObject()
                 ? """
                       item.setDate(LocalDate.now().toString());
@@ -357,9 +358,23 @@ public class WindowCodeGeneratorService {
               """
                 : "";
 
-        String branchOfficeLine = d.isIncludeBranchOffice()
-                ? "        item.setBranch_office(SessionManager.getInstance().getBranchOffice());"
+        String importsTabs = d.isUseTabs()
+                ? """
+                import com.vaadin.flow.component.Component;
+                import com.vaadin.flow.component.html.Div;
+                import com.vaadin.flow.component.tabs.Tab;
+                import com.vaadin.flow.component.tabs.Tabs;
+
+                import java.util.HashMap;
+                import java.util.LinkedHashSet;
+                import java.util.Map;
+                import java.util.Set;
+                """
                 : "";
+
+        String layoutContent = d.isUseTabs()
+                ? generateTabsLayoutContent(d)
+                : generateSimpleLayoutContent(d);
 
         return """
             package %s;
@@ -375,7 +390,7 @@ public class WindowCodeGeneratorService {
             import com.vaadin.flow.component.textfield.TextArea;
             import com.vaadin.flow.component.textfield.TextField;
             import com.vaadin.flow.data.binder.Binder;
-
+            %s
             import java.time.LocalDate;
 
             public class Create%s extends AbstractForm {
@@ -391,9 +406,7 @@ public class WindowCodeGeneratorService {
             %s
                     formLayout.setHeight("100%%");
 
-                    VerticalLayout date = new VerticalLayout();
             %s
-                    formLayout.add(date);
                     form(formLayout);
 
                     binder.bind(id, %s::getId, %s::setId);
@@ -424,6 +437,7 @@ public class WindowCodeGeneratorService {
             }
             """.formatted(
                 d.getPackageName(),
+                importsTabs,
                 className,
                 fieldDeclarations,
                 className,
@@ -432,16 +446,151 @@ public class WindowCodeGeneratorService {
                 className,
                 className,
                 fieldInit,
-                layoutAdd,
+                layoutContent,
                 className,
                 className,
                 binderLines,
-                branchOfficeLine.isBlank() ? "" : branchOfficeLine + "\n",
+                branchOfficeLine,
                 genericObjectDefaults,
                 readonlyLines
         );
     }
 
+    private String generateSimpleLayoutContent(WindowDefinition d) {
+        StringBuilder layoutAdd = new StringBuilder();
+
+        layoutAdd.append("         VerticalLayout mainPage = new VerticalLayout();\n");
+
+        for(FieldDefinition field : d.getFields()){
+            String javaName = field.getName();
+
+            if (javaName == null || javaName.isBlank()){
+                continue;
+            }
+
+            if(!d.isExtendsGenericObject() && "id".equalsIgnoreCase(javaName)){
+                continue;
+            }
+
+            layoutAdd.append("           mainPage.add(horizontalLayout(").append(javaName).append("));\n");
+        }
+        layoutAdd.append("         formLayout.add(mainPage);\n");
+
+        return layoutAdd.toString();
+    }
+
+    private String generateTabsLayoutContent(WindowDefinition d) {
+        StringBuilder layoutAdd = new StringBuilder();
+
+        List<String> tabNames = d.getTabs().stream()
+                .map(tab -> tab.getName())
+                .filter(name -> name != null && !name.isBlank())
+                .toList();
+
+        if(tabNames.isEmpty()){
+            return generateSimpleLayoutContent(d);
+        }
+
+        for(int i = 0;  i < tabNames.size(); i++ ){
+            String tabVar = "tab" + (i + 1);
+            layoutAdd.append("         Tab ")
+                    .append(tabVar).append(" = new Tab(\"")
+                    .append(escapeJava(tabNames.get(i))).append("\");\n");
+        }
+
+        layoutAdd.append("             Tabs tabs = new Tabs(");
+        for(int i = 0; i < tabNames.size(); i++ ){
+            if(i > 0){
+                layoutAdd.append(", ");
+            }
+            layoutAdd.append("tab").append(i + 1);
+        }
+        layoutAdd.append(");\n\n");
+
+        for (int i = 0; i < tabNames.size(); i++) {
+            String pageVar = pageVarName(tabNames.get(i));
+            layoutAdd.append("       VerticalLayout ").append(pageVar).append(" = new VerticalLayout();\n");
+            if(i > 0){
+                layoutAdd.append("        ").append(pageVar).append(".setVisible(false);\n");
+            }
+        }
+
+        layoutAdd.append("\n");
+
+        for(String tabName : tabNames){
+            String pageVar = pageVarName(tabName);
+
+            for (FieldDefinition field : d.getFields()){
+                String javaName = field.getName();
+
+                if(javaName == null || javaName.isBlank()){
+                    continue;
+                }
+
+                if(!d.isExtendsGenericObject() && "id".equalsIgnoreCase(javaName)){
+                    continue;
+                }
+
+                String fieldTab = field.getTabName();
+                if (tabName.equals(fieldTab)) {
+                    layoutAdd.append("        ").append(pageVar)
+                            .append(".add(horizontalLayout(").append(javaName).append("));\n");
+                }
+            }
+        }
+
+        layoutAdd.append("\n");
+        layoutAdd.append("        Map<Tab, Component> tabsToPages = new HashMap<>();\n");
+
+        for (int i = 0; i < tabNames.size(); i++) {
+            layoutAdd.append("        tabsToPages.put(tab").append(i + 1).append(", ")
+                    .append(pageVarName(tabNames.get(i))).append(");\n");
+        }
+
+        layoutAdd.append("\n");
+        layoutAdd.append("        Set<Component> pagesShown = new LinkedHashSet<>();\n");
+        layoutAdd.append("        pagesShown.add(").append(pageVarName(tabNames.get(0))).append(");\n\n");
+
+        layoutAdd.append("""
+            \t\t        tabs.addSelectedChangeListener(event -> {
+            \t\t            pagesShown.forEach(page -> page.setVisible(false));
+            \t\t            pagesShown.clear();
+            \t\t            Component selectedPage = tabsToPages.get(tabs.getSelectedTab());
+            \t\t            selectedPage.setVisible(true);
+            \t\t            pagesShown.add(selectedPage);
+            \t\t        });
+            """.replace("\t", ""));
+
+        layoutAdd.append("\n");
+
+
+        layoutAdd.append("        Div pages = new Div(");
+        for(int i = 0; i < tabNames.size(); i++ ){
+            if(i > 0){
+                layoutAdd.append(", ");
+            }
+        }
+        layoutAdd.append(");\n");
+
+        layoutAdd.append("        VerticalLayout container = new VerticalLayout();\n");
+        layoutAdd.append("        container.setHeightFull();\n");
+        layoutAdd.append("        container.add(tabs, pages);\n");
+        layoutAdd.append("        formLayout.add(container);\n");
+
+        return layoutAdd.toString();
+    }
+
+    private String pageVarName(String tabName){
+        String sanitized = tabName == null ? "tabPage" : tabName.replaceAll("[^a-zA-Z0-9]", "");
+        if(sanitized.isBlank()){
+            sanitized = "tabPage";
+        }
+        return Character.toLowerCase(sanitized.charAt(0)) + sanitized.substring(1) + "Page";
+    }
+
+    private String escapeJava(String text){
+        return text == null ? "" : text.replace("\\", "\\\"");
+    }
     private String generatePagination(WindowDefinition d) {
         String className = d.getClassName();
 

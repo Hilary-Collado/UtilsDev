@@ -17,8 +17,10 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.tabs.Tab;
 import com.vaadin.flow.component.tabs.Tabs;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.dom.Style;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
+import com.utilsdev.project.ui.model.TabDefinition;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +33,7 @@ public class WindowCreatorView extends VerticalLayout {
     private final VerticalLayout formSection = new VerticalLayout();
     private final VerticalLayout fieldSection = new VerticalLayout();
     private final VerticalLayout resultLayout = new VerticalLayout();
+    private final VerticalLayout windowSection = new VerticalLayout();
 
     private final TextField packageName = new TextField("Package");
     private final TextField className = new TextField("Nombre de la clase");
@@ -48,6 +51,7 @@ public class WindowCreatorView extends VerticalLayout {
     private final Checkbox extendsGenericObject = new Checkbox("Hereda de GenericObject?", true);
     private final Checkbox useTabs = new Checkbox("Quieres usar tabs?", false);
 
+    private final VerticalLayout tabsSection = new VerticalLayout();
     private Grid<TabDefinition> tabGrid = new Grid<>(TabDefinition.class, false);
     private final List<TabDefinition> tabs = new ArrayList<>();
 
@@ -65,35 +69,44 @@ public class WindowCreatorView extends VerticalLayout {
     private final Checkbox fieldShowInGrid = new Checkbox("Mostrar en grid");
 
     private FieldDefinition selectedField;
+    private TabDefinition selectedTabDefinition;
+    private boolean editingExistingField = false;
+    private boolean loadingFieldEditor = false;
 
     private final WindowCodeGeneratorService generatorService = new WindowCodeGeneratorService();
 
     public WindowCreatorView() {
         setSizeFull();
-        setPadding(true);
-        setSpacing(true);
+        setPadding(false);
+        setSpacing(false);
 
         configureRoot();
         configureForm();
         configureFieldGrid();
         configureFieldEditor();
+        configureTabsSection();
         configureSelector();
 
-        add(
+        windowSection.add(
                 buildHeader(),
                 formSection,
+                tabsSection
+        );
+
+        add(
+                windowSection,
                 fieldSection,
                 resultLayout
         );
-
-        if (fields.isEmpty()) {
-            addField();
-        }
-
+        addField();
     }
 
     private void configureRoot() {
         setDefaultHorizontalComponentAlignment(Alignment.START);
+
+        getStyle()
+                .set("padding", "0")
+                .set("margin", "0");
 
         formSection.setVisible(true);
         fieldSection.setVisible(true);
@@ -109,10 +122,23 @@ public class WindowCreatorView extends VerticalLayout {
         resultLayout.setSpacing(true);
         resultLayout.setPadding(false);
         resultLayout.setWidth("100%");
+
+        windowSection.setWidthFull();
+        windowSection.setSpacing(true);
+        windowSection.setPadding(false);
+
+        windowSection.getStyle()
+                .set("box-sizing", "border-box")
+                .set("padding", "16px")
+                .set("background", "#EFF8FF")
+//                .set("background", "#ffffff")
+//                .set("border", "1px solid #dcdcdc")
+                .set("border", "1px solid black")
+                .set("border-radius", "12px")
+                .set("margin-bottom", "32px");
     }
 
     private VerticalLayout buildHeader() {
-//        H2 title = new H2("Crear ventana o componente");
         H2 title = new H2("Crear ventana");
         VerticalLayout layout = new VerticalLayout(title);
         layout.setPadding(false);
@@ -168,20 +194,20 @@ public class WindowCreatorView extends VerticalLayout {
         className.addValueChangeListener(e -> {
             String value = e.getValue();
 
-            if(value == null || value.isBlank()){
+            if (value == null || value.isBlank()) {
                 return;
             }
 
             String formatted = capitalizeFirst(value);
 
-            if(!formatted.equals(value)){
+            if (!formatted.equals(value)) {
                 className.setValue(formatted);
             }
         });
     }
 
-    private String capitalizeFirst(String value){
-        if(value == null || value.isBlank()){
+    private String capitalizeFirst(String value) {
+        if (value == null || value.isBlank()) {
             return "";
         }
         return value.substring(0, 1).toUpperCase() + value.substring(1);
@@ -203,35 +229,42 @@ public class WindowCreatorView extends VerticalLayout {
         }
     }
 
+    //    CONFIGURACION
     private void buildFormSection() {
         formSection.removeAll();
 
         formSection.setWidthFull();
-        formSection.setPadding(true);
+        formSection.setPadding(false);
         formSection.setSpacing(true);
 
-        formSection.getStyle().set("margin-top", "20px");
-        formSection.getStyle().set("margin-bottom", "20px");
-        formSection.getStyle().set("padding", "16px");
-        formSection.getStyle().set("background", "#f8f8f8");
-        formSection.getStyle().set("border-radius", "12px");
+//        PARTE DE Configuración
+        formSection.getStyle()
+                .set("margin-top", "20px")
+                .set("box-sizing", "border-box")
+                .set("padding", "20px")
+//                .set("background", "white")
+                .set("border-radius", "20px");
 
         H3 subtitle = new H3("Configuración");
 
         HorizontalLayout row1 = new HorizontalLayout(packageName, className);
         HorizontalLayout row2 = new HorizontalLayout(routeName, saveUrl, listUrl);
-
         row1.setWidthFull();
         row2.setWidthFull();
-
         row1.setSpacing(true);
         row2.setSpacing(true);
+        row1.getStyle().set("margin-bottom", "10px").set("flex-wrap", "wrap");
+        row2.getStyle().set("margin-bottom", "16px").set("flex-wrap", "wrap");
 
-        row1.getStyle().set("margin-bottom", "10px");
-        row2.getStyle().set("margin-bottom", "16px");
+        VerticalLayout configSection = new VerticalLayout(subtitle, row1, row2);
+        configSection.setPadding(false);
+        configSection.setSpacing(true);
+        configSection.getStyle()
+                .set("margin-top", "8px")
+                .set("padding", "12px")
+                .set("background", "#ffffff")
+                .set("border-radius", "10px");
 
-        row1.getStyle().set("flex-wrap", "wrap");
-        row2.getStyle().set("flex-wrap", "wrap");
 
         H3 generatedFilesTitle = new H3("Archivos a generar");
         generatedFilesTitle.getStyle().set("font-size", "16px").set("margin", "0");
@@ -239,12 +272,11 @@ public class WindowCreatorView extends VerticalLayout {
         HorizontalLayout fileRow1 = new HorizontalLayout(generateEntity, generateDataProvider, generateFrameProvider, generateQueryView, generateCreateForm, generatePagination);
 
         fileRow1.setSpacing(true);
-        row1.setWidthFull();
+        fileRow1.setWidthFull();
         fileRow1.getStyle().set("flex-wrap", "wrap");
 
-
         VerticalLayout generatedFilesSection = new VerticalLayout(generatedFilesTitle, fileRow1);
-       generatedFilesSection.setPadding(false);
+        generatedFilesSection.setPadding(false);
         generatedFilesSection.setSpacing(true);
         generatedFilesSection.getStyle()
                 .set("margin-top", "8px")
@@ -271,9 +303,7 @@ public class WindowCreatorView extends VerticalLayout {
                 .set("border-radius", "10px");
 
         formSection.add(
-                subtitle,
-                row1,
-                row2,
+                configSection,
                 generatedFilesSection,
                 extraOptionsSection
         );
@@ -292,6 +322,7 @@ public class WindowCreatorView extends VerticalLayout {
 
         fieldGrid.asSingleSelect().addValueChangeListener(event -> {
             selectedField = event.getValue();
+            editingExistingField = selectedField != null;
             loadFieldToEditor(selectedField);
         });
     }
@@ -306,38 +337,62 @@ public class WindowCreatorView extends VerticalLayout {
         fieldComponent.setPlaceholder("Componente Vaadin");
         fieldComponent.setItems("TextField", "TextArea", "IntegerField", "NumberField", "Checkbox", "DatePicker");
 
-        fieldTab.setPlaceholder("Selecciona Tab");
+        fieldTab.setPlaceholder("Selecciona tab");
+        fieldTab.setWidth("220px");
+        fieldTab.setVisible(false);
+        fieldTab.setItems(new ArrayList<>());
+        fieldTab.addValueChangeListener(e -> syncEditorToSelectedField());
 
         fieldName.setWidth("260px");
         fieldType.setWidth("180px");
         fieldComponent.setWidth("200px");
         fieldLabel.setWidth("260px");
 
-        fieldName.addValueChangeListener(e -> syncEditorToSelectedField());
-        fieldType.addValueChangeListener(e -> syncEditorToSelectedField());
-        fieldComponent.addValueChangeListener(e -> syncEditorToSelectedField());
-        fieldLabel.addValueChangeListener(e -> syncEditorToSelectedField());
-        fieldRequired.addValueChangeListener(e -> syncEditorToSelectedField());
-        fieldShowInGrid.addValueChangeListener(e -> syncEditorToSelectedField());
-        fieldTab.addValueChangeListener(e -> syncEditorToSelectedField());
+        fieldTab.setVisible(false);
+
+        if (fieldTab != null) {
+            fieldTab.setPlaceholder("Selecciona tab");
+            fieldTab.setWidth("220px");
+            fieldTab.setVisible(false);
+            fieldTab.setItems(new ArrayList<>());
+        }
     }
 
     private void buildFieldSection() {
         fieldSection.removeAll();
 
+        fieldSection.setWidthFull();
+        fieldSection.setPadding(false);
+        fieldSection.setSpacing(true);
+
+        fieldSection.getStyle()
+                .set("box-sizing", "border-box")
+                .set("margin-top", "0")
+                .set("margin-bottom", "24px")
+                .set("padding", "16px")
+                .set("background", "#f8f8f8")
+                .set("border-radius", "12px")
+                .set("border", "1px solid red")
+                .set("box-shadow", "0 1px 4px rgba(0,0,0,0.06)");
+
         H3 subtitle = new H3("Campos");
 
         Button newField = new Button("Nuevo campo", e -> addField());
-       Button removeField = new Button("Eliminar campo", e -> removeSelectedField());
+        Button saveField = new Button("Guardar campo", e -> saveSelectedField());
+        Button removeField = new Button("Eliminar campo", e -> removeSelectedField());
         Button generate = new Button("Generar código", e -> generateCode());
 
-        HorizontalLayout editorRow1 = new HorizontalLayout(fieldName, fieldLabel, fieldType, fieldComponent);
+        HorizontalLayout editorRow1 = new HorizontalLayout(fieldName, fieldLabel, fieldType, fieldComponent, fieldTab);
         HorizontalLayout editorRow2 = new HorizontalLayout(fieldRequired, fieldShowInGrid);
 
-        HorizontalLayout actions = new HorizontalLayout(newField, removeField, generate);
+        HorizontalLayout actions = new HorizontalLayout(newField, saveField, removeField, generate);
 
         editorRow1.setAlignItems(FlexComponent.Alignment.END);
         editorRow2.setAlignItems(FlexComponent.Alignment.CENTER);
+
+        fieldGrid.setWidthFull();
+        fieldGrid.getStyle().set("max-width", "100%");
+        fieldGrid.getStyle().set("box-sizing", "border-box");
 
         fieldSection.add(subtitle, editorRow1, editorRow2, actions, fieldGrid);
 
@@ -353,30 +408,65 @@ public class WindowCreatorView extends VerticalLayout {
         editorRow2.setSpacing(true);
         actions.setSpacing(true);
 
+        if (fields.isEmpty()) {
+            addField();
+        }
+
     }
 
-    private void loadFieldToEditor(FieldDefinition field){
-        if(field == null){
-            fieldName.clear();
-            fieldType.clear();
-            fieldComponent.clear();
-            fieldLabel.clear();
-            fieldRequired.setValue(false);
-            fieldShowInGrid.setValue(false);
-            fieldTab.setValue(safe(field.getTabName()));
+    private void loadFieldToEditor(FieldDefinition field) {
+        loadingFieldEditor = true;
+
+        try {
+            if (field == null) {
+                fieldName.clear();
+                fieldLabel.clear();
+
+                fieldType.setValue("String");
+                fieldComponent.setValue("TextField");
+
+                fieldRequired.setValue(false);
+                fieldShowInGrid.setValue(false);
+
+                if (fieldTab != null) {
+                    fieldTab.clear();
+                }
+                return;
+            }
+
+            fieldName.setValue(safe(field.getName()));
+            fieldLabel.setValue(safe(field.getLabel()));
+
+            fieldType.setValue(field.getType() == null || field.getType().isBlank()
+                    ? "String"
+                    : field.getType());
+
+            fieldComponent.setValue(field.getComponentType() == null || field.getComponentType().isBlank()
+                    ? "TextField"
+                    : field.getComponentType());
+
+            fieldRequired.setValue(field.isRequired());
+            fieldShowInGrid.setValue(field.isShowInGrid());
+
+            if (fieldTab != null) {
+                String tabValue = safe(field.getTabName());
+                if (!tabValue.isBlank() && tabs.stream().anyMatch(t -> t.getName().equals(tabValue))) {
+                    fieldTab.setValue(tabValue);
+                } else {
+                    fieldTab.clear();
+                }
+            }
+        } finally {
+            loadingFieldEditor = false;
+        }
+    }
+
+    private void syncEditorToSelectedField() {
+        if (loadingFieldEditor) {
             return;
         }
 
-        fieldName.setValue(safe(field.getName()));
-        fieldType.setValue(safe(field.getType()));
-        fieldComponent.setValue(safe(field.getComponentType()));
-        fieldLabel.setValue(safe(field.getLabel()));
-        fieldRequired.setValue(field.isRequired());
-        fieldShowInGrid.setValue(field.isShowInGrid());
-    }
-
-    private void syncEditorToSelectedField(){
-        if(selectedField == null){
+        if (selectedField == null) {
             return;
         }
 
@@ -386,42 +476,76 @@ public class WindowCreatorView extends VerticalLayout {
         selectedField.setLabel(fieldLabel.getValue() == null ? "" : fieldLabel.getValue().trim());
         selectedField.setRequired(fieldRequired.getValue());
         selectedField.setShowInGrid(fieldShowInGrid.getValue());
-        selectedField.setTabName(fieldTab.getValue());
+        selectedField.setTabName(fieldTab != null ? fieldTab.getValue() : null);
+
         fieldGrid.getDataProvider().refreshAll();
     }
 
     private void addField() {
-        FieldDefinition field = FieldDefinition.builder()
-                .name("")
-                .type("String")
-                .componentType("TextField")
-                .label("")
-                .required(false)
-                .showInGrid(false)
-                .build();
+        selectedField = null;
+        editingExistingField = false;
 
-        fields.add(field);
-        fieldGrid.setItems(fields);
-        fieldGrid.getDataProvider().refreshAll();
+        loadFieldToEditor(null);
 
-        selectedField = field;
-        fieldGrid.asSingleSelect().setValue(field);
-        loadFieldToEditor(field);
+        fieldName.clear();
+        fieldLabel.clear();
+
+        fieldType.setValue("String");
+        fieldComponent.setValue("TextField");
+        fieldRequired.setValue(false);
+        fieldShowInGrid.setValue(false);
+
+        if (fieldTab != null) {
+            fieldTab.clear();
+        }
+
+        fieldGrid.asSingleSelect().clear();
         fieldName.focus();
     }
 
     private void saveSelectedField() {
-        if (selectedField == null) {
-            Notification.show("Selecciona o crea un campo");
-            return;
-        }
-
-        if (fieldName.getValue().isBlank()) {
+        if (fieldName.getValue() == null || fieldName.getValue().isBlank()) {
             Notification.show("El campo debe tener nombre");
             return;
         }
 
-        syncEditorToSelectedField();
+        String name = fieldName.getValue().trim();
+        String label = fieldLabel.getValue() == null ? "" : fieldLabel.getValue().trim();
+        String type = fieldType.getValue() == null ? "String" : fieldType.getValue();
+        String component = fieldComponent.getValue() == null ? "TextField" : fieldComponent.getValue();
+        boolean required = fieldRequired.getValue();
+        boolean showInGrid = fieldShowInGrid.getValue();
+        String tabName = fieldTab != null ? fieldTab.getValue() : null;
+
+        if (editingExistingField && selectedField != null) {
+            selectedField.setName(name);
+            selectedField.setLabel(label);
+            selectedField.setType(type);
+            selectedField.setComponentType(component);
+            selectedField.setRequired(required);
+            selectedField.setShowInGrid(showInGrid);
+            selectedField.setTabName(tabName);
+        } else {
+            FieldDefinition newField = FieldDefinition.builder()
+                    .name(name)
+                    .label(label)
+                    .type(type)
+                    .componentType(component)
+                    .required(required)
+                    .showInGrid(showInGrid)
+                    .tabName(tabName)
+                    .build();
+
+            fields.add(newField);
+            selectedField = newField;
+            editingExistingField = true;
+        }
+
+        fieldGrid.setItems(fields);
+        fieldGrid.getDataProvider().refreshAll();
+        fieldGrid.asSingleSelect().clear();
+
+        addField();
     }
 
     private void removeSelectedField() {
@@ -432,17 +556,15 @@ public class WindowCreatorView extends VerticalLayout {
 
         fields.remove(selectedField);
         selectedField = null;
+        editingExistingField = false;
+
         fieldGrid.setItems(fields);
         fieldGrid.getDataProvider().refreshAll();
+        fieldGrid.asSingleSelect().clear();
 
-        fieldName.clear();
-        fieldType.clear();
-        fieldComponent.clear();
-        fieldLabel.clear();
-        fieldRequired.setValue(false);
-        fieldShowInGrid.setValue(false);
-        fieldTab.clear();
+        addField();
     }
+
 
     private void generateCode() {
         if (className.getValue().isBlank() || packageName.getValue().isBlank()) {
@@ -524,7 +646,8 @@ public class WindowCreatorView extends VerticalLayout {
                 .set("white-space", "pre-wrap")
                 .set("font-size", "12px")
                 .set("padding", "14px")
-                .set("border", "1px solid #dcdcdc")
+//                .set("border", "1px solid #dcdcdc")
+                .set("border", "1px solid orange")
                 .set("border-radius", "10px")
                 .set("background", "#f8f8f8");
 
@@ -544,22 +667,81 @@ public class WindowCreatorView extends VerticalLayout {
         return value == null ? "" : value;
     }
 
-    private void configureTabEditor(){
+    private void configureTabsSection() {
+        tabsSection.setVisible(false);
+        tabsSection.setWidthFull();
+        tabsSection.setPadding(false);
+        tabsSection.setSpacing(true);
+
+        tabsSection.getStyle()
+                .set("box-sizing", "border-box")
+                .set("margin-top", "20px")
+                .set("padding", "16px")
+                .set("background", "#f8f8f8")
+                .set("border-radius", "12px");
+
+        tabName.setPlaceholder("Nombre del tab");
+        tabName.setWidth("220px");
+
+        tabGrid.removeAllColumns();
+        tabGrid.addColumn(TabDefinition::getName).setHeader("Tab");
+        tabGrid.setWidthFull();
+        tabGrid.setHeight("180px");
+
+        Button addTab = new Button("Nuevo Tab", e -> addTab());
+        Button removeTab = new Button("Eliminar Tab", e -> removeSelectedTab());
+
+        HorizontalLayout actions = new HorizontalLayout(addTab, removeTab);
+        actions.setWidthFull();
+        actions.getStyle().set("flex-wrap", "wrap");
+
+        tabsSection.add(
+                new H3("Tabs"),
+                tabName,
+                actions,
+                tabGrid
+        );
+
+        useTabs.addValueChangeListener(event -> {
+            boolean visible = event.getValue();
+            tabsSection.setVisible(visible);
+            fieldTab.setVisible(visible);
+
+            if (!visible) {
+                tabs.clear();
+                tabGrid.setItems(tabs);
+                refreshFieldTabItems();
+                clearFieldTabAssignments();
+                fieldTab.clear();
+            }
+        });
+    }
+
+
+    private void configureTabEditor() {
         tabName.setPlaceholder("Nombre del tab");
         tabGrid.addColumn(TabDefinition::getName).setHeader("Tab");
         tabGrid.setWidthFull();
         tabGrid.setHeight("180px");
     }
 
-    private void addTab(){
-        if(tabName.getValue() == null || tabName.getValue().isBlank()){
+    private void addTab() {
+        if (tabName.getValue() == null || tabName.getValue().isBlank()) {
             Notification.show("El tab debe tener nombre");
             return;
         }
 
+        String name = tabName.getValue().trim();
+
+        boolean exists = tabs.stream().anyMatch(t -> t.getName().equalsIgnoreCase(name));
+        if (exists) {
+            Notification.show("Ese tab ya existe");
+            return;
+        }
+
         tabs.add(TabDefinition.builder()
-                        .name(tabName.getValue().trim())
-                        .build());
+                .name(name)
+                .build());
 
         tabGrid.setItems(tabs);
         tabGrid.getDataProvider().refreshAll();
@@ -567,12 +749,49 @@ public class WindowCreatorView extends VerticalLayout {
         tabName.clear();
     }
 
-    private void refreshFieldTabItems(){
+    private void removeSelectedTab() {
+        if (selectedTabDefinition == null) {
+            Notification.show("Selecciona un tab");
+            return;
+        }
+
+        String removedTabName = selectedTabDefinition.getName();
+
+        tabs.remove(selectedTabDefinition);
+        selectedTabDefinition = null;
+
+        tabGrid.setItems(tabs);
+        tabGrid.getDataProvider().refreshAll();
+
+        for (FieldDefinition field : fields) {
+            if (removedTabName.equals(field.getTabName())) {
+                field.setTabName(null);
+            }
+        }
+
+        fieldGrid.getDataProvider().refreshAll();
+        refreshFieldTabItems();
+
+        if (selectedField != null && removedTabName.equals(fieldTab.getValue())) {
+            fieldTab.clear();
+        }
+    }
+
+    private void refreshFieldTabItems() {
         fieldTab.setItems(
                 tabs.stream()
                         .map(TabDefinition::getName)
                         .toList()
         );
+    }
+
+    private void clearFieldTabAssignments() {
+        for (FieldDefinition field : fields) {
+            field.setTabName(null);
+        }
+
+        fieldGrid.getDataProvider().refreshAll();
+        fieldTab.clear();
     }
 
 
